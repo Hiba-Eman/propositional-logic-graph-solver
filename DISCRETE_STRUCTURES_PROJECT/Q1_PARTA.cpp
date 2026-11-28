@@ -27,6 +27,7 @@ const int NODE_OR = 5;
 const int NODE_IMP = 6;
 const int NODE_IFF = 7;
 
+// Represents one node in the binary expression tree (operator, variable, or T/F)
 struct Node {
     int type;
     char name;      // only used when type == NODE_VAR
@@ -34,6 +35,7 @@ struct Node {
     Node* right;
 };
 
+// Allocates and initializes a new tree node
 Node* makeNode(int type, char name, Node* left, Node* right) {
     Node* n = new Node;
     n->type = type;
@@ -43,16 +45,18 @@ Node* makeNode(int type, char name, Node* left, Node* right) {
     return n;
 }
 
+// Helper constructors for leaf and operator nodes
 Node* makeVar(char c) { return makeNode(NODE_VAR, c, NULL, NULL); }
 Node* makeConst(bool value) { return makeNode(value ? NODE_T : NODE_F, ' ', NULL, NULL); }
 Node* makeNot(Node* a) { return makeNode(NODE_NOT, ' ', a, NULL); }
 Node* makeBin(int type, Node* a, Node* b) { return makeNode(type, ' ', a, b); }
 
+// Returns true if the node is a two-operand operator (AND, OR, IMP, IFF)
 bool isBinary(Node* n) {
     return n->type == NODE_AND || n->type == NODE_OR || n->type == NODE_IMP || n->type == NODE_IFF;
 }
 
-// Delete a whole tree
+// Delete a whole tree recursively to avoid memory leaks
 void freeTree(Node* n) {
     if (n == NULL) return;
     freeTree(n->left);
@@ -60,13 +64,13 @@ void freeTree(Node* n) {
     delete n;
 }
 
-// Make a full copy of a tree
+// Make a full deep copy of a tree (used before modifying or duplicating subtrees)
 Node* cloneTree(Node* n) {
     if (n == NULL) return NULL;
     return makeNode(n->type, n->name, cloneTree(n->left), cloneTree(n->right));
 }
 
-// Are two trees exactly the same?
+// Are two trees structurally identical? (Used by Idempotent, Absorption, Complement)
 bool sameTree(Node* a, Node* b) {
     if (a == NULL && b == NULL) return true;
     if (a == NULL || b == NULL) return false;
@@ -75,6 +79,7 @@ bool sameTree(Node* a, Node* b) {
     return sameTree(a->left, b->left) && sameTree(a->right, b->right);
 }
 
+// Counts total nodes in a tree (used by planner to check if expression got smaller)
 int countNodes(Node* n) {
     if (n == NULL) return 0;
     return 1 + countNodes(n->left) + countNodes(n->right);
@@ -89,11 +94,13 @@ string operatorSymbol(int type) {
 
 string treeToString(Node* n);
 
+// Wraps child binary expressions in parentheses when printing
 string childToString(Node* child) {
     if (isBinary(child)) return "(" + treeToString(child) + ")";
     return treeToString(child);
 }
 
+// Converts the expression tree back into a readable logic string
 string treeToString(Node* n) {
     if (n->type == NODE_VAR) return string(1, n->name);
     if (n->type == NODE_T) return "T";
@@ -102,7 +109,7 @@ string treeToString(Node* n) {
     return childToString(n->left) + " " + operatorSymbol(n->type) + " " + childToString(n->right);
 }
 
-// Work out the truth value of a tree
+// Work out the truth value of a tree for one truth-table row
 bool evaluate(Node* n, bool values[256]) {
     if (n->type == NODE_VAR) return values[(unsigned char)n->name];
     if (n->type == NODE_T) return true;
@@ -116,6 +123,7 @@ bool evaluate(Node* n, bool values[256]) {
     return a == b;
 }
 
+// Marks every variable letter present in the tree in the 'seen' array
 void markVariables(Node* n, bool seen[256]) {
     if (n == NULL) return;
     if (n->type == NODE_VAR) seen[(unsigned char)n->name] = true;
@@ -158,6 +166,7 @@ bool isBinaryToken(int type) {
     return type == TOK_AND || type == TOK_OR || type == TOK_IMP || type == TOK_IFF;
 }
 
+// Checks if 'symbol' matches 'text' starting at index 'pos'
 bool startsAt(const string& text, int pos, const string& symbol) {
     int len = symbol.length();
     if (pos + len > (int)text.length()) return false;
@@ -166,6 +175,8 @@ bool startsAt(const string& text, int pos, const string& symbol) {
     }
     return true;
 }
+
+// Recognizes Unicode operators and keyboard aliases (~, !, &, ^, |, V, ->, <->)
 bool readSymbol(const string& text, int pos, int& type, int& length) {
     if (startsAt(text, pos, "<->")) { type = TOK_IFF;   length = 3; return true; }
     if (startsAt(text, pos, IFF_SYM)) { type = TOK_IFF;   length = IFF_SYM.length(); return true; }
@@ -176,16 +187,17 @@ bool readSymbol(const string& text, int pos, int& type, int& length) {
     if (startsAt(text, pos, "!")) { type = TOK_NOT;   length = 1; return true; }
     if (startsAt(text, pos, AND_SYM)) { type = TOK_AND;   length = AND_SYM.length(); return true; }
     if (startsAt(text, pos, "&")) { type = TOK_AND;   length = 1; return true; }
-    if (startsAt(text, pos, "^")) { type = TOK_AND;   length = 1; return true; }
+    if (startsAt(text, pos, "^")) { type = TOK_AND;   length = 1; return true; } // Added ^ for AND
     if (startsAt(text, pos, OR_SYM)) { type = TOK_OR;    length = OR_SYM.length(); return true; }
     if (startsAt(text, pos, "|")) { type = TOK_OR;    length = 1; return true; }
     if (startsAt(text, pos, "v")) { type = TOK_OR;    length = 1; return true; }
-    if (startsAt(text, pos, "V")) { type = TOK_OR;    length = 1; return true; }
+    if (startsAt(text, pos, "V")) { type = TOK_OR;    length = 1; return true; } // Added V for OR
     if (startsAt(text, pos, "(")) { type = TOK_OPEN;  length = 1; return true; }
     if (startsAt(text, pos, ")")) { type = TOK_CLOSE; length = 1; return true; }
     return false;
 }
 
+// Splits input string into tokens; rejects multi-character variables and unknown symbols
 string tokenize(const string& text) {
     tokenCount = 0;
     int pos = 0;
@@ -205,6 +217,7 @@ string tokenize(const string& text) {
             continue;
         }
 
+        // Group consecutive letters/digits to catch multi-char variables like "pq" or "x1"
         if (isLetterOrDigit(c)) {
             int end = pos;
             while (end < total && isLetterOrDigit(text[end])) end++;
@@ -221,6 +234,7 @@ string tokenize(const string& text) {
             continue;
         }
 
+        // Calculate byte length of invalid UTF-8 character so error message prints cleanly
         int len = 1;
         if ((c & 0xE0) == 0xC0) len = 2;
         else if ((c & 0xF0) == 0xE0) len = 3;
@@ -233,6 +247,7 @@ string tokenize(const string& text) {
 // ---------------------------------------------------------------------------
 //  Syntax & Constraint Checks
 // ---------------------------------------------------------------------------
+// Ensures every '(' has a matching ')' in the right order
 string checkParentheses() {
     int open = 0;
     for (int i = 0; i < tokenCount; i++) {
@@ -246,6 +261,7 @@ string checkParentheses() {
     return "";
 }
 
+// State-machine syntax validator: checks for missing operands, empty (), or consecutive operators
 string checkSyntax() {
     if (tokenCount == 0) return "Rejected: the equation is empty.";
     bool waitingForOperand = true;
@@ -288,6 +304,7 @@ string checkSyntax() {
     return "";
 }
 
+// Counts variables + operators while ignoring '(' and ')' (Constraint: 10 to 20 tokens)
 int countNonBracketTokens() {
     int count = 0;
     for (int i = 0; i < tokenCount; i++) {
@@ -296,6 +313,7 @@ int countNonBracketTokens() {
     return count;
 }
 
+// Counts unique variable letters (Constraint: max 4 distinct variables)
 int countDistinctVariables() {
     bool seen[256];
     for (int i = 0; i < 256; i++) seen[i] = false;
@@ -310,12 +328,14 @@ int countDistinctVariables() {
 }
 
 // ---------------------------------------------------------------------------
-//  Parser
+//  Parser (Recursive Descent - builds AST by operator precedence)
+//  Precedence (highest to lowest): () -> NOT -> AND -> OR -> IMP -> IFF
 // ---------------------------------------------------------------------------
 int parsePos = 0;
 
 Node* parseBiconditional();
 
+// Parses parenthesized sub-expressions, constants (T/F), and variables
 Node* parsePrimary() {
     if (tokens[parsePos].type == TOK_OPEN) {
         parsePos++;
@@ -329,6 +349,7 @@ Node* parsePrimary() {
     return makeVar(t.text[0]);
 }
 
+// Parses unary negation (~)
 Node* parseUnary() {
     if (parsePos < tokenCount && tokens[parsePos].type == TOK_NOT) {
         parsePos++;
@@ -337,6 +358,7 @@ Node* parseUnary() {
     return parsePrimary();
 }
 
+// Parses conjunctions (^)
 Node* parseAnd() {
     Node* left = parseUnary();
     while (parsePos < tokenCount && tokens[parsePos].type == TOK_AND) {
@@ -346,6 +368,7 @@ Node* parseAnd() {
     return left;
 }
 
+// Parses disjunctions (v)
 Node* parseOr() {
     Node* left = parseAnd();
     while (parsePos < tokenCount && tokens[parsePos].type == TOK_OR) {
@@ -355,6 +378,7 @@ Node* parseOr() {
     return left;
 }
 
+// Parses implications (->), right-associative
 Node* parseImplies() {
     Node* left = parseOr();
     if (parsePos < tokenCount && tokens[parsePos].type == TOK_IMP) {
@@ -364,6 +388,7 @@ Node* parseImplies() {
     return left;
 }
 
+// Parses biconditionals (<->)
 Node* parseBiconditional() {
     Node* left = parseImplies();
     while (parsePos < tokenCount && tokens[parsePos].type == TOK_IFF) {
@@ -378,6 +403,7 @@ Node* parseTokens() {
     return parseBiconditional();
 }
 
+// Removes leading and trailing whitespace from user input
 string trimText(const string& s) {
     int start = 0;
     int end = (int)s.length() - 1;
@@ -395,6 +421,7 @@ const int MAX_PLAN_NODES = 50;
 const int MAX_PLAN_TRIES = 8000;
 const int MAX_PLAN_LENGTH = 3;
 
+// Priority IDs for direct simplification laws
 const int RULE_CONTRAPOSITIVE = 1;
 const int RULE_BICONDITIONAL = 2;
 const int RULE_CONDITIONAL = 3;
@@ -421,6 +448,7 @@ string lawName(int rule) {
     return "De Morgan's Law";
 }
 
+// Swaps AND <-> OR (used in De Morgan's, Absorption, and Distributive laws)
 int oppositeOperator(int type) {
     if (type == NODE_AND) return NODE_OR;
     return NODE_AND;
@@ -430,10 +458,12 @@ bool isNegationOf(Node* a, Node* b) {
     return a->type == NODE_NOT && sameTree(a->left, b);
 }
 
+// Returns true if one node is the logical negation of the other (e.g., p and ~p)
 bool areComplements(Node* a, Node* b) {
     return isNegationOf(a, b) || isNegationOf(b, a);
 }
 
+// Unlinks 'keep' from parent 'n' so 'n' can be freed without deleting 'keep'
 void detach(Node* n, Node* keep) {
     if (n == NULL) return;
     if (n->left == keep) n->left = NULL;
@@ -442,22 +472,26 @@ void detach(Node* n, Node* keep) {
     else detach(n->right, keep);
 }
 
+// Replaces subtree 'n' with its surviving child 'keep' and frees the rest
 Node* keepOnly(Node* n, Node* keep) {
     detach(n, keep);
     freeTree(n);
     return keep;
 }
 
+// Frees subtree 'n' and replaces it with constant T or F
 Node* replaceByConstant(Node* n, bool value) {
     freeTree(n);
     return makeConst(value);
 }
 
+// Checks if implication 'y' is the contrapositive of 'x' (~q -> ~p vs p -> q)
 bool isContrapositiveOf(Node* y, Node* x) {
     if (x->type != NODE_IMP || y->type != NODE_IMP) return false;
     return areComplements(y->left, x->right) && areComplements(y->right, x->left);
 }
 
+// Law 13: Rewrites (~q -> ~p) into (p -> q) when paired with (p -> q)
 bool ruleContrapositive(Node*& n) {
     if (n->type != NODE_AND && n->type != NODE_OR) return false;
     Node* l = n->left;
@@ -477,6 +511,7 @@ bool ruleContrapositive(Node*& n) {
     return false;
 }
 
+// Law 12: p <-> q  ===  (p -> q) ^ (q -> p)
 bool ruleBiconditional(Node*& n) {
     if (n->type != NODE_IFF) return false;
     Node* p = n->left;
@@ -490,6 +525,7 @@ bool ruleBiconditional(Node*& n) {
     return true;
 }
 
+// Law 11: p -> q  ===  ~p v q
 bool ruleConditional(Node*& n) {
     if (n->type != NODE_IMP) return false;
     Node* p = n->left;
@@ -502,6 +538,7 @@ bool ruleConditional(Node*& n) {
     return true;
 }
 
+// Law 4: ~(~p) === p
 bool ruleDoubleNegation(Node*& n) {
     if (n->type == NODE_NOT && n->left->type == NODE_NOT) {
         n = keepOnly(n, n->left->left);
@@ -510,12 +547,14 @@ bool ruleDoubleNegation(Node*& n) {
     return false;
 }
 
+// Negation of constants: ~T === F, ~F === T
 bool ruleNegateConstant(Node*& n) {
     if (n->type == NODE_NOT && n->left->type == NODE_T) { n = replaceByConstant(n, false); return true; }
     if (n->type == NODE_NOT && n->left->type == NODE_F) { n = replaceByConstant(n, true);  return true; }
     return false;
 }
 
+// Law 1: p ^ T === p,  p v F === p
 bool ruleIdentity(Node*& n) {
     if (n->type == NODE_AND) {
         if (n->right->type == NODE_T) { n = keepOnly(n, n->left);  return true; }
@@ -528,6 +567,7 @@ bool ruleIdentity(Node*& n) {
     return false;
 }
 
+// Law 2: p v T === T,  p ^ F === F
 bool ruleDomination(Node*& n) {
     if (n->type == NODE_OR && (n->left->type == NODE_T || n->right->type == NODE_T)) {
         n = replaceByConstant(n, true);
@@ -540,6 +580,7 @@ bool ruleDomination(Node*& n) {
     return false;
 }
 
+// Law 3: p v p === p,  p ^ p === p
 bool ruleIdempotent(Node*& n) {
     if ((n->type == NODE_AND || n->type == NODE_OR) && sameTree(n->left, n->right)) {
         n = keepOnly(n, n->left);
@@ -548,6 +589,7 @@ bool ruleIdempotent(Node*& n) {
     return false;
 }
 
+// Law 5: p v ~p === T,  p ^ ~p === F
 bool ruleComplement(Node*& n) {
     if ((n->type == NODE_AND || n->type == NODE_OR) && areComplements(n->left, n->right)) {
         n = replaceByConstant(n, n->type == NODE_OR);
@@ -556,6 +598,7 @@ bool ruleComplement(Node*& n) {
     return false;
 }
 
+// Law 10: p v (p ^ q) === p,  p ^ (p v q) === p
 bool ruleAbsorption(Node*& n) {
     if (n->type != NODE_AND && n->type != NODE_OR) return false;
     int other = oppositeOperator(n->type);
@@ -571,6 +614,7 @@ bool ruleAbsorption(Node*& n) {
     return false;
 }
 
+// Law 9: ~(p ^ q) === ~p v ~q,  ~(p v q) === ~p ^ ~q
 bool ruleDeMorgan(Node*& n) {
     if (n->type == NODE_NOT && (n->left->type == NODE_AND || n->left->type == NODE_OR)) {
         Node* inner = n->left;
@@ -588,6 +632,7 @@ bool ruleDeMorgan(Node*& n) {
     return false;
 }
 
+// Dispatches a rule ID to its corresponding law function
 bool applyRule(int rule, Node*& n) {
     if (rule == RULE_CONTRAPOSITIVE) return ruleContrapositive(n);
     if (rule == RULE_BICONDITIONAL)  return ruleBiconditional(n);
@@ -602,6 +647,7 @@ bool applyRule(int rule, Node*& n) {
     return ruleDeMorgan(n);
 }
 
+// Searches the tree top-down and applies 'rule' to the first matching node
 bool applyAnywhere(Node*& n, int rule) {
     if (applyRule(rule, n)) return true;
     if (n->left != NULL && applyAnywhere(n->left, rule)) return true;
@@ -609,12 +655,14 @@ bool applyAnywhere(Node*& n, int rule) {
     return false;
 }
 
+// Checks if the tree still contains any -> or <-> operators
 bool hasImplication(Node* n) {
     if (n == NULL) return false;
     if (n->type == NODE_IMP || n->type == NODE_IFF) return true;
     return hasImplication(n->left) || hasImplication(n->right);
 }
 
+// Tries rules 4 to 11 in fixed priority order for one simplification step
 bool simplifyStep(Node*& root, int& rule) {
     for (int r = RULE_DOUBLE_NEG; r <= RULE_DEMORGAN; r++) {
         if (applyAnywhere(root, r)) {
@@ -625,12 +673,14 @@ bool simplifyStep(Node*& root, int& rule) {
     return false;
 }
 
+// Laws 6, 7, 8: structural rearrangement laws used by the lookahead planner
 string moveName(int kind) {
     if (kind == 0) return "Commutative Law";
     if (kind == 3) return "Distributive Law";
     return "Associative Law";
 }
 
+// Applies Commutative (0), Associative (1, 2), or Distributive (3) move at node 'n'
 bool doMove(Node*& n, int kind) {
     if (n->type != NODE_AND && n->type != NODE_OR) return false;
     int op = n->type;
@@ -681,6 +731,7 @@ bool doMove(Node*& n, int kind) {
     return false;
 }
 
+// Finds the 'target'-th node in pre-order traversal and applies rearrangement 'kind'
 bool moveAt(Node*& n, int target, int kind, int& counter, bool& reached) {
     if (n == NULL) return false;
     if (counter == target) {
@@ -698,6 +749,7 @@ int planKind[MAX_PLAN_LENGTH];
 int planLength = 0;
 int planTriesLeft = 0;
 
+// DFS lookahead: tests 1..3 Commutative/Associative/Distributive moves to see if a reduction follows
 bool searchPlan(Node* tree, int movesLeft, int level, int originalSize) {
     int total = countNodes(tree);
     for (int node = 0; node < total; node++) {
@@ -741,6 +793,7 @@ bool searchPlan(Node* tree, int movesLeft, int level, int originalSize) {
     return false;
 }
 
+// Iterative deepening search for a short rearrangement plan that reduces tree size
 bool findPlan(Node* root) {
     int size = countNodes(root);
     if (size > MAX_PLAN_NODES) return false;
@@ -756,6 +809,10 @@ void printStep(int number, Node* root, const string& law) {
     cout << "Step " << number << ": " << treeToString(root) << "\t\t[" << law << "]" << endl;
 }
 
+// Main simplification loop:
+// 1. Eliminates <-> and -> first
+// 2. Applies direct simplification rules in priority order
+// 3. Uses Commutative/Associative/Distributive moves only if they unlock further reduction
 int simplifyExpression(Node*& root, bool& hitLimit) {
     int steps = 0;
     hitLimit = false;
@@ -797,6 +854,7 @@ int simplifyExpression(Node*& root, bool& hitLimit) {
     return steps;
 }
 
+// Builds truth table over all 2^n combinations to verify Original === Simplified
 bool truthTableCheck(Node* original, Node* simplified) {
     bool seen[256];
     for (int i = 0; i < 256; i++) seen[i] = false;
@@ -858,6 +916,7 @@ int main() {
         if (line == "quit" || line == "exit") break;
         if (line.empty()) continue;
 
+        // Run tokenizer, syntax checks, and project constraint checks
         string error = tokenize(line);
         if (error == "") error = checkParentheses();
         if (error == "") error = checkSyntax();
@@ -872,12 +931,14 @@ int main() {
             continue;
         }
 
+        // Parse into AST and keep an untouched copy for truth-table verification
         Node* original = parseTokens();
         Node* current = cloneTree(original);
 
         cout << "Original: " << line << endl;
         cout << "Parsed as: " << treeToString(original) << endl << endl;
 
+        // Simplify step-by-step and print final result
         bool hitLimit = false;
         int steps = simplifyExpression(current, hitLimit);
         if (steps == 0) cout << "(no law is applicable - the equation is already simplified)" << endl;

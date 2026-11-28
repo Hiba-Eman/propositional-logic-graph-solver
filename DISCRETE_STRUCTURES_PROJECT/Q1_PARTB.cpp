@@ -27,6 +27,7 @@ const int NODE_OR = 5;
 const int NODE_IMP = 6;
 const int NODE_IFF = 7;
 
+// Represents a single node in the parsed logic formula tree
 struct Node {
     int type;
     char name;      // only used when type == NODE_VAR
@@ -34,6 +35,7 @@ struct Node {
     Node* right;
 };
 
+// Allocates and initializes a new expression tree node
 Node* makeNode(int type, char name, Node* left, Node* right) {
     Node* n = new Node;
     n->type = type;
@@ -43,15 +45,18 @@ Node* makeNode(int type, char name, Node* left, Node* right) {
     return n;
 }
 
+// Helper constructors for variables, constants (T/F), NOT, and binary operators
 Node* makeVar(char c) { return makeNode(NODE_VAR, c, NULL, NULL); }
 Node* makeConst(bool value) { return makeNode(value ? NODE_T : NODE_F, ' ', NULL, NULL); }
 Node* makeNot(Node* a) { return makeNode(NODE_NOT, ' ', a, NULL); }
 Node* makeBin(int type, Node* a, Node* b) { return makeNode(type, ' ', a, b); }
 
+// Checks if the node is a binary connective (AND, OR, IMP, IFF)
 bool isBinary(Node* n) {
     return n->type == NODE_AND || n->type == NODE_OR || n->type == NODE_IMP || n->type == NODE_IFF;
 }
 
+// Recursively frees all dynamically allocated nodes in a tree
 void freeTree(Node* n) {
     if (n == NULL) return;
     freeTree(n->left);
@@ -68,11 +73,13 @@ string operatorSymbol(int type) {
 
 string treeToString(Node* n);
 
+// Wraps child binary sub-expressions in parentheses when formatting output
 string childToString(Node* child) {
     if (isBinary(child)) return "(" + treeToString(child) + ")";
     return treeToString(child);
 }
 
+// Converts an expression tree back into a formatted logic string
 string treeToString(Node* n) {
     if (n->type == NODE_VAR) return string(1, n->name);
     if (n->type == NODE_T) return "T";
@@ -81,6 +88,7 @@ string treeToString(Node* n) {
     return childToString(n->left) + " " + operatorSymbol(n->type) + " " + childToString(n->right);
 }
 
+// Evaluates the truth value of a formula tree for a given row of truth assignments
 bool evaluate(Node* n, bool values[256]) {
     if (n->type == NODE_VAR) return values[(unsigned char)n->name];
     if (n->type == NODE_T) return true;
@@ -94,6 +102,7 @@ bool evaluate(Node* n, bool values[256]) {
     return a == b;
 }
 
+// Records all distinct propositional variables appearing in the tree
 void markVariables(Node* n, bool seen[256]) {
     if (n == NULL) return;
     if (n->type == NODE_VAR) seen[(unsigned char)n->name] = true;
@@ -136,6 +145,7 @@ bool isBinaryToken(int type) {
     return type == TOK_AND || type == TOK_OR || type == TOK_IMP || type == TOK_IFF;
 }
 
+// Checks if 'symbol' matches 'text' starting at index 'pos'
 bool startsAt(const string& text, int pos, const string& symbol) {
     int len = symbol.length();
     if (pos + len > (int)text.length()) return false;
@@ -145,6 +155,7 @@ bool startsAt(const string& text, int pos, const string& symbol) {
     return true;
 }
 
+// Matches both Unicode logic symbols and keyboard aliases (~, !, &, ^, |, v, V, ->, <->)
 bool readSymbol(const string& text, int pos, int& type, int& length) {
     if (startsAt(text, pos, "<->")) { type = TOK_IFF;   length = 3; return true; }
     if (startsAt(text, pos, IFF_SYM)) { type = TOK_IFF;   length = IFF_SYM.length(); return true; }
@@ -165,6 +176,7 @@ bool readSymbol(const string& text, int pos, int& type, int& length) {
     return false;
 }
 
+// Breaks a premise or conclusion formula into tokens and validates variable names
 string tokenize(const string& text) {
     tokenCount = 0;
     int pos = 0;
@@ -184,6 +196,7 @@ string tokenize(const string& text) {
             continue;
         }
 
+        // Reject multi-character variable names (only single letters or T/F allowed)
         if (isLetterOrDigit(c)) {
             int end = pos;
             while (end < total && isLetterOrDigit(text[end])) end++;
@@ -200,6 +213,7 @@ string tokenize(const string& text) {
             continue;
         }
 
+        // Determine byte width of unknown UTF-8 character for clear error reporting
         int len = 1;
         if ((c & 0xE0) == 0xC0) len = 2;
         else if ((c & 0xF0) == 0xE0) len = 3;
@@ -212,6 +226,7 @@ string tokenize(const string& text) {
 // ---------------------------------------------------------------------------
 //  Syntax & Constraint Checks
 // ---------------------------------------------------------------------------
+// Checks that every '(' has a matching ')'
 string checkParentheses() {
     int open = 0;
     for (int i = 0; i < tokenCount; i++) {
@@ -225,6 +240,7 @@ string checkParentheses() {
     return "";
 }
 
+// Validates token sequence using an operand/operator state toggle
 string checkSyntax() {
     if (tokenCount == 0) return "Rejected: the formula is empty.";
     bool waitingForOperand = true;
@@ -267,6 +283,7 @@ string checkSyntax() {
     return "";
 }
 
+// Counts unique variable letters in the current tokenized formula
 int countDistinctVariables() {
     bool seen[256];
     for (int i = 0; i < 256; i++) seen[i] = false;
@@ -281,7 +298,7 @@ int countDistinctVariables() {
 }
 
 // ---------------------------------------------------------------------------
-//  Parser
+//  Parser (Recursive Descent - respects precedence: () > ~ > ^ > v > -> > <->)
 // ---------------------------------------------------------------------------
 int parsePos = 0;
 
@@ -349,6 +366,7 @@ Node* parseTokens() {
     return parseBiconditional();
 }
 
+// Strips leading and trailing spaces/tabs/newlines from user input
 string trimText(const string& s) {
     int start = 0;
     int end = (int)s.length() - 1;
@@ -364,6 +382,7 @@ string trimText(const string& s) {
 const int MAX_VARS = 8;
 const int MAX_PREMISES = 10;
 
+// Tokenizes, validates, and parses a single formula string into an expression tree
 string readFormula(const string& text, Node*& tree) {
     string error = tokenize(text);
     if (error == "") error = checkParentheses();
@@ -375,12 +394,19 @@ string readFormula(const string& text, Node*& tree) {
     return "";
 }
 
+// Core validity checker:
+// - Collects all variables across all premises and the conclusion
+// - Tests every row of the 2^n truth table
+// - Valid iff in EVERY critical row (all premises True), the conclusion is also True
+// - If Valid: prints full truth table with critical rows marked
+// - If Invalid: prints "False" and the first counterexample row (premises True, conclusion False)
 bool checkArgument(int premiseCount, string premiseTexts[], const string& conclusionText, bool& parsedOk) {
     parsedOk = true;
     Node* premises[MAX_PREMISES];
     Node* conclusion = NULL;
     int made = 0;
 
+    // 1. Parse all premises and the conclusion
     string error = "";
     for (int i = 0; i < premiseCount && error == ""; i++) {
         error = readFormula(premiseTexts[i], premises[i]);
@@ -397,6 +423,7 @@ bool checkArgument(int premiseCount, string premiseTexts[], const string& conclu
         return false;
     }
 
+    // 2. Collect all distinct variables used across the entire argument
     bool seen[256];
     for (int i = 0; i < 256; i++) seen[i] = false;
     for (int i = 0; i < premiseCount; i++) markVariables(premises[i], seen);
@@ -413,6 +440,7 @@ bool checkArgument(int premiseCount, string premiseTexts[], const string& conclu
         cout << "  P" << (i + 1) << " = " << treeToString(premises[i]) << endl;
     cout << "  C  = " << treeToString(conclusion) << "   (Conclusion)" << endl << endl;
 
+    // 3. Evaluate all 2^varCount rows to check validity and locate any counterexample
     int rows = 1;
     for (int i = 0; i < varCount; i++) rows *= 2;
 
@@ -433,8 +461,10 @@ bool checkArgument(int premiseCount, string premiseTexts[], const string& conclu
         }
         bool c = evaluate(conclusion, values);
 
+        // Critical row: all premises are true
         if (allPremisesTrue) {
             criticalRows++;
+            // Counterexample: all premises are true, but conclusion is false
             if (!c) {
                 valid = false;
                 if (counterRowIndex == -1) counterRowIndex = row;
@@ -442,6 +472,7 @@ bool checkArgument(int premiseCount, string premiseTexts[], const string& conclu
         }
     }
 
+    // 4a. If Valid: print full truth table and mark every critical row
     if (valid) {
         cout << "Result: Valid" << endl;
         cout << "Explanation: In all " << criticalRows << " critical row(s) where every premise is true, the conclusion is also true.\n" << endl;
@@ -484,6 +515,7 @@ bool checkArgument(int premiseCount, string premiseTexts[], const string& conclu
             cout << endl;
         }
     }
+    // 4b. If Invalid: print "False" and show the counterexample row
     else {
         cout << "Result: False" << endl;
         cout << "Explanation: The argument is invalid. Counterexample row (all premises true, conclusion false):\n" << endl;
@@ -534,6 +566,7 @@ struct ArgumentDef {
     bool expectedValid;
 };
 
+// All 9 standard valid rules of inference required by the project
 ArgumentDef nineRules[9] = {
     {"Modus Ponens",           2, {"p → q", "p"},                "q",       true},
     {"Modus Tollens",          2, {"p → q", "¬q"},               "¬p",      true},
@@ -546,6 +579,7 @@ ArgumentDef nineRules[9] = {
     {"Constructive Dilemma",   2, {"(p → q) ∧ (r → s)", "p ∨ r"}, "q ∨ s",  true}
 };
 
+// The 6 required test cases from the PDF (4 valid rules + 2 invalid fallacies)
 ArgumentDef requiredTests[6] = {
     {"Test Case 1 - Modus Ponens",           2, {"p → q", "p"},      "q",     true},
     {"Test Case 2 - Hypothetical Syllogism", 2, {"p → q", "q → r"},  "p → r", true},
@@ -555,6 +589,7 @@ ArgumentDef requiredTests[6] = {
     {"Test Case 6 - Constructive Dilemma",   2, {"(p → q) ∧ (r → s)", "p ∨ r"}, "q ∨ s", true}
 };
 
+// Batch-runs an array of predefined arguments and compares results against expected validity
 void runList(ArgumentDef list[], int count) {
     int matches = 0;
     for (int i = 0; i < count; i++) {
@@ -573,7 +608,7 @@ void runList(ArgumentDef list[], int count) {
 }
 
 // ---------------------------------------------------------------------------
-//  Interactive Custom Argument Entry
+//  Interactive Custom Argument Entry (for the student's own viva test case)
 // ---------------------------------------------------------------------------
 bool readLineWithPrompt(const string& prompt, string& line) {
     cout << prompt;
@@ -582,6 +617,7 @@ bool readLineWithPrompt(const string& prompt, string& line) {
     return true;
 }
 
+// Prompts the user to enter custom premises and a conclusion, then tests validity
 void enterOwnArgument() {
     string text;
     int count = 0;

@@ -693,8 +693,7 @@ void partC() {
         cout << "Connectivity check: the graph is connected." << endl;
     }
     else {
-        cout << "Connectivity check: the graph is NOT connected (" << componentCount
-            << " components), so no spanning tree exists yet." << endl;
+        cout << "Connectivity check: the graph is NOT connected (" << componentCount << " components), so no spanning tree exists yet." << endl;
         for (int c = 0; c < componentCount; c++) {
             cout << "  Component " << (c + 1) << ": ";
             printSet(component, c);
@@ -708,7 +707,8 @@ void partC() {
             int bestU = -1, bestV = -1, bestSum = 0;
             for (int u = 0; u < n; u++) {
                 for (int v = u + 1; v < n; v++) {
-                    if (component[u] == component[v]) continue;     // must be different components
+                    if (component[u] == component[v]) 
+                        continue;     // must be different components
                     int sum = degree(u) + degree(v);
                     if (bestU == -1 || sum < bestSum) {
                         bestU = u;
@@ -813,10 +813,14 @@ int main() {
         cout << "  3. Make the graph Kruskal-ready and calculate its MST" << endl;
         cout << "  4. Exit" << endl;
         int choice = readNumber("Choice: ", 1, 4);
-        if (choice == 1) partA();
-        else if (choice == 2) partB();
+        if (choice == 1)
+            partA();
+        else if (choice == 2)
+            
+            partB();
         else if (choice == 3) partC();
-        else break;
+        else
+            break;
     }
 
     system("pause");      // keeps the console window open on Windows
